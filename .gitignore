@@ -23,17 +23,6 @@ target/
 
 v0/results/
 
-# Written per build by scripts/release/build-deb.sh (version~codename), and
-# what dpkg-buildpackage leaves behind.
-debian/changelog
-debian/files
-debian/debhelper-build-stamp
-debian/.debhelper/
-debian/*.substvars
-debian/*.debhelper.log
-debian/vector-db-benchmark/
-
-# Package signing key material (scripts/release/setup-signing-key.sh writes it
-# outside the checkout; never commit it)
+# Never commit signing keys or revocation certificates.
 *.secret.asc
 *.rev

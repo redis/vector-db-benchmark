@@ -4,84 +4,10 @@ A benchmarking tool for vector databases, written in Rust. Measures upload throu
 
 ## Getting Started
 
-### Installing on Debian and Ubuntu
-
-> **Available once the first package publish completes.** The APT and YUM
-> repositories below are our own (`https://s3.us-east-2.amazonaws.com/vdb-packages`); the first release is published to
-> them once the maintainers have set them up. Until then, use the
-> [prebuilt binaries](#installing-prebuilt-binaries-linux-and-macos) or
-> [Docker](#using-docker).
-
-Packages are built for Debian 11 (bullseye), 12 (bookworm) and 13 (trixie), and
-Ubuntu 20.04 (focal), 22.04 (jammy), 24.04 (noble) and 26.04 (resolute), on amd64
-and arm64. To configure the repository:
-
-```bash
-sudo apt install lsb-release curl gpg
-
-curl -fsSL https://s3.us-east-2.amazonaws.com/vdb-packages/gpg | sudo gpg --dearmor -o /usr/share/keyrings/vector-db-benchmark-archive-keyring.gpg
-
-echo "deb [signed-by=/usr/share/keyrings/vector-db-benchmark-archive-keyring.gpg] https://s3.us-east-2.amazonaws.com/vdb-packages/deb $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/vector-db-benchmark.list
-
-sudo apt-get update
-```
-
-Once configured, install vector-db-benchmark with:
-
-```bash
-sudo apt-get install vector-db-benchmark
-```
-
-### Installing on RHEL, Rocky Linux and AlmaLinux
-
-Packages are built for RHEL 8, 9 and 10 compatible distributions, on x86_64 and
-aarch64 (available once the first package publish completes, as above). To
-configure the repository:
-
-```bash
-sudo curl -fsSL https://s3.us-east-2.amazonaws.com/vdb-packages/gpg -o /etc/pki/rpm-gpg/vector-db-benchmark.gpg
-
-sudo tee /etc/yum.repos.d/vector-db-benchmark.repo <<'EOF'
-[vector-db-benchmark]
-name=vector-db-benchmark
-baseurl=https://s3.us-east-2.amazonaws.com/vdb-packages/rpm/el$releasever/$basearch
-enabled=1
-gpgcheck=1
-gpgkey=file:///etc/pki/rpm-gpg/vector-db-benchmark.gpg
-EOF
-```
-
-Once configured, install vector-db-benchmark with:
-
-```bash
-sudo dnf install -y vector-db-benchmark
-```
-
-### Installing on Amazon Linux 2023
-
-Amazon Linux 2023 uses its own repository path, because its `$releasever` is a
-point release such as `2023.8.20250818`, not an `el<n>` value (available once the
-first package publish completes, as above):
-
-```bash
-sudo curl -fsSL https://s3.us-east-2.amazonaws.com/vdb-packages/gpg -o /etc/pki/rpm-gpg/vector-db-benchmark.gpg
-
-sudo tee /etc/yum.repos.d/vector-db-benchmark.repo <<'EOF'
-[vector-db-benchmark]
-name=vector-db-benchmark
-baseurl=https://s3.us-east-2.amazonaws.com/vdb-packages/rpm/amzn2023/$basearch
-enabled=1
-gpgcheck=1
-gpgkey=file:///etc/pki/rpm-gpg/vector-db-benchmark.gpg
-EOF
-
-sudo dnf install -y vector-db-benchmark
-```
-
-The packages install `vector-db-benchmark`, `prepare-msmarco` and
-`generate-dataset` into `/usr/bin`, and the dataset catalogue and engine
-configurations under `/usr/share/vector-db-benchmark`
-([details](#linux-packages-what-they-install)).
+Download official builds from [GitHub Releases](https://github.com/redis/vector-db-benchmark/releases).
+Docker Hub, APT and RPM distribution has ended. If you previously configured a
+package repository for this project, disable it and remove its dedicated signing
+key from your trust store. Treat that key as compromised.
 
 ### Installing prebuilt binaries (Linux and macOS)
 
@@ -101,14 +27,12 @@ archive holds and how to verify a build.
 
 ### Using Docker
 
-```bash
-docker run --rm redis/vector-db-benchmark:0.2.0 --help
-```
+Build a local image from the repository root and check the CLI.
 
-> Release images are published to Docker Hub as `redis/vector-db-benchmark:<tag>`
-> (and `:latest`). The `0.2.0` image is available once its publish runs after a
-> follow-up fix to the release workflow (#385); on 2026-10-30 Docker Hub did not
-> have it yet, and `latest` still predates 0.2.0. More examples: [Docker](#docker).
+```bash
+docker build -t vector-db-benchmark:local .
+docker run --rm vector-db-benchmark:local --help
+```
 
 ### Installing from source
 
@@ -125,14 +49,11 @@ See [Development](#development) for the per-OS prerequisites and the test suites
 
 The CLI reads `datasets/datasets.json` and `experiments/configurations/` from the
 working directory (or up to five parents) and writes `results/` next to them. So
-run it from a directory that holds them: the extracted archive, a source
-checkout, or a copy of the packaged tree:
+run it from the extracted archive or a source checkout with the CLI on your PATH.
 
 ```bash
-# Linux packages: work from a copy of the packaged tree
-cp -r /usr/share/vector-db-benchmark ~/vdb && cd ~/vdb
-# prebuilt binaries: the extracted directory holds the binaries; put it on PATH
-#   cd vector-db-benchmark-<tag> && PATH="$PWD:$PATH"
+# From the extracted archive directory
+export PATH="$PWD:$PATH"
 
 vector-db-benchmark --version     # vector-db-benchmark <version> (git <commit it was built from>)
 vector-db-benchmark --describe datasets
@@ -143,10 +64,11 @@ vector-db-benchmark --host localhost --engines redis-docker-test --datasets rand
 docker stop redis && docker rm redis
 ```
 
-The same run in Docker needs no install at all (once the `0.2.0` image is on
-Docker Hub, see [Using Docker](#using-docker); `--network=host` reaches the
-host's Redis on Linux, and on Docker Desktop only with host networking enabled):
-`docker run --rm --network=host redis/vector-db-benchmark:0.2.0 --host localhost --engines redis-docker-test --datasets random-100`.
+For a [locally built image](#using-docker), use host networking on Linux to reach Redis.
+
+```bash
+docker run --rm --network=host vector-db-benchmark:local --host localhost --engines redis-docker-test --datasets random-100
+```
 
 ## Supported Engines
 
@@ -372,7 +294,7 @@ VERTEX_PROJECT=<your-project> \
 </details>
 
 ```
-docker run --rm --network=host redis/vector-db-benchmark:latest \
+docker run --rm --network=host vector-db-benchmark:local \
   --host localhost --engines 'redis-single*' --datasets glove-25-angular
 (...)
 ============================================================
@@ -465,53 +387,23 @@ digests differ from the ones already on the release, and the run refuses to
 mix builds. Rebuilding a tag on purpose is a `workflow_dispatch` with `tag`
 and `clobber: true`, which replaces the whole set.
 
-### Linux packages: what they install
-
-Final releases get native packages, built from the same commit as the archives,
-one per distribution, for our own APT/YUM repository at
-`https://s3.us-east-2.amazonaws.com/vdb-packages`, signed with our own key (its
-public half is served at `…/vdb-packages/gpg`). Publishing there starts with the
-first package publish; [Getting Started](#getting-started) has the repository
-setup. The packages install `vector-db-benchmark`,
-`prepare-msmarco` and `generate-dataset` into `/usr/bin`, the reader
-micro-benchmarks under `/usr/lib/vector-db-benchmark` (`/usr/libexec` on RPM
-systems), and the dataset catalogue plus engine configurations under
-`/usr/share/vector-db-benchmark`. HDF5, zlib and OpenSSL are linked in; the
-package depends on glibc (and libgcc) only. The packaging itself is built and
-install-tested on every change to it (`.github/workflows/release-packages.yml`),
-on bare containers of each distribution.
-
-The signing key expires after five years and is then renewed. A host set up
-before a renewal keeps its old copy: if `apt-get update` reports `EXPKEYSIG`,
-re-run the `curl … | sudo gpg --dearmor …` line from
-[Getting Started](#getting-started); on dnf hosts re-fetch the key file and
-remove the old one with `sudo rpm -e gpg-pubkey-<short key id>`.
-
-To build a package yourself, on (a container of) the target distribution:
-`make release-deb DIST=$(lsb_release -cs) INSTALL_DEPS=1` or
-`make release-rpm INSTALL_DEPS=1`. `make release-test-package PKG=dist/<file>`
-then installs and runs it the way the release workflow does; run that on a
-*bare* container of the same distribution (it refuses a host with a Rust
-toolchain, and it adds and removes the package and a local repository).
-
 ### Docker
 
-Image tags: `latest` is the newest release, `X.Y.Z` that release, and `master`
-/ `sha-<7 chars>` are unreleased `master` builds.
+[Build the local image](#using-docker) before running these examples.
 
 ```bash
 # Show help
-docker run --rm redis/vector-db-benchmark:latest --help
+docker run --rm vector-db-benchmark:local --help
 
 # List available datasets and engines
-docker run --rm redis/vector-db-benchmark:latest --describe datasets
-docker run --rm redis/vector-db-benchmark:latest --describe engines
+docker run --rm vector-db-benchmark:local --describe datasets
+docker run --rm vector-db-benchmark:local --describe engines
 
 # Run a benchmark against a local Redis instance
 docker run --rm --network=host \
   -v $(pwd)/datasets:/code/datasets \
   -v $(pwd)/results:/code/results \
-  redis/vector-db-benchmark:latest \
+  vector-db-benchmark:local \
   --host localhost --engines 'redis-single*' --datasets glove-25-angular
 ```
 
@@ -525,7 +417,7 @@ docker run -d --name redis -p 6379:6379 redis:8.8.0
 docker run --rm --network=host \
   -v $(pwd)/datasets:/code/datasets \
   -v $(pwd)/results:/code/results \
-  redis/vector-db-benchmark:latest \
+  vector-db-benchmark:local \
   --host localhost --engines redis-docker-test --datasets random-100
 
 # Clean up

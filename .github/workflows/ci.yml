@@ -15,15 +15,9 @@ on:
       - '.github/workflows/ci.yml'
       # Read by tests/harness_invariants.rs (INV-A4, INV-A5).
       - '.github/workflows/release-binaries.yml'
-      - '.github/workflows/release-packages.yml'
       - '.github/workflows/docker-build-pr.yml'
-      - '.github/workflows/docker-publish-master.yml'
-      - '.github/workflows/docker-publish-release.yml'
       - 'scripts/release/**'
-      # INV-A5 (harness_invariants) also scans AGENTS.md.
       - 'AGENTS.md'
-      - 'debian/**'
-      - 'rpm/**'
   pull_request:
     paths:
       - 'Makefile'
@@ -37,15 +31,9 @@ on:
       - '.github/workflows/ci.yml'
       # Read by tests/harness_invariants.rs (INV-A4, INV-A5).
       - '.github/workflows/release-binaries.yml'
-      - '.github/workflows/release-packages.yml'
       - '.github/workflows/docker-build-pr.yml'
-      - '.github/workflows/docker-publish-master.yml'
-      - '.github/workflows/docker-publish-release.yml'
       - 'scripts/release/**'
-      # INV-A5 (harness_invariants) also scans AGENTS.md.
       - 'AGENTS.md'
-      - 'debian/**'
-      - 'rpm/**'
 
 jobs:
   check:

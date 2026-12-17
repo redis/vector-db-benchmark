@@ -1640,233 +1640,37 @@ fn every_repo_path_named_in_the_agent_docs_exists() {
     }
 }
 
-/// INV-A5: the deb/rpm package workflow builds with the SAME Rust toolchain
-/// release-binaries.yml pins, only through the scripts its PR check runs, from
-/// packaging sources built `--locked --features release-static`, runs the
-/// publish scripts' self-test and dry run on every PR, and its PR trigger
-/// covers every package-specific input: the packaging sources and scripts,
-/// the binary set (`src/bin/**`) and the data the packages ship. The rest of
-/// `src/` is compiled `--features release-static` by release-binaries.yml's PR
-/// run (INV-A4), and the binaries the packages install must be exactly cargo's
-/// bin targets (checked below), so a renamed or added binary fails here even
-/// when no package build runs. Production publishing is gated (variable,
-/// final tag, pinned signing key) and goes to OUR OWN bucket only
-/// (`vdb-packages`), never a staging bucket or the shared packages.redis.io.
-/// A package built with a different toolchain than the archives of the same
-/// release, or by an inline `cargo build` no PR exercised, is exactly what the
-/// release pipeline must not ship.
+/// INV-A5: releases are distributed exclusively through GitHub Releases.
 #[test]
-fn package_workflow_shares_the_release_toolchain_and_runs_only_the_tested_scripts() {
-    fn pinned_toolchain(wf: &str, name: &str) -> String {
-        let line = wf
-            .lines()
-            .find(|l| l.trim_start().starts_with("RELEASE_RUST_TOOLCHAIN:"))
-            .unwrap_or_else(|| panic!("{name} must pin RELEASE_RUST_TOOLCHAIN"));
-        line.split_once(':')
-            .unwrap()
-            .1
-            .trim()
-            .trim_matches(|c| c == '\'' || c == '"')
-            .to_string()
-    }
-    let archives = repo_file(".github/workflows/release-binaries.yml");
-    let packages = repo_file(".github/workflows/release-packages.yml");
-    assert_eq!(
-        pinned_toolchain(&packages, "release-packages.yml"),
-        pinned_toolchain(&archives, "release-binaries.yml"),
-        "release-packages.yml and release-binaries.yml pin different Rust toolchains"
-    );
-    // Steps in Debian/Ubuntu containers otherwise run under dash, where the
-    // build step's `set -o pipefail`, `[[ ]]` and arrays are syntax errors.
-    assert!(
-        packages.contains("\ndefaults:\n  run:\n    shell: bash\n"),
-        "release-packages.yml must default every run step to bash"
-    );
-    for needed in [
-        "scripts/release/build-deb.sh",
-        "scripts/release/build-rpm.sh",
-        "scripts/release/test-package.sh",
-        "scripts/release/publish-apt.sh",
-        "scripts/release/publish-yum.sh",
-        "make release-selftest-packages",
-        "--dry-run",
-        "VDB_BUILD_GIT_SHA",
-        // The publish job pins the bucket to the environment (lib.sh
-        // check_publish_target: production is vdb-packages only; the shared,
-        // Redis-signed staging bucket is taken only under a prefix).
-        "check_publish_target",
-        // The verify step reads the bucket over HTTPS through lib.sh's
-        // path-style URL (see the scan below), and checks OUR stanza.
-        "s3_origin_url",
-        "deb_index_entry",
-        // Production: switched on by a variable, final tags only, signing
-        // key pinned to the environment's fingerprint.
-        "vars.PACKAGES_PRODUCTION",
-        "check_production_tag \"$tag\"",
-        "vars.APT_SIGNING_FPR",
+fn retired_publishers_stay_removed() {
+    let workflows = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".github/workflows");
+    for name in [
+        "docker-publish-master.yml",
+        "docker-publish-release.yml",
+        "release-packages.yml",
     ] {
-        assert!(
-            packages.contains(needed),
-            "release-packages.yml no longer uses `{needed}`"
-        );
+        assert!(!workflows.join(name).exists(), "retired publisher {name}");
     }
-    // Any non-comment line, not only `run:` one-liners: every build step is a
-    // `run: |` block, so a check on the `run:` line alone would be vacuous.
-    for line in packages.lines() {
-        let code = line.trim();
-        if code.starts_with('#') {
-            continue;
-        }
-        for tool in ["cargo build", "dpkg-buildpackage", "rpmbuild"] {
-            assert!(
-                !code.contains(tool),
-                "release-packages.yml runs `{tool}` inline:\n    {code}\n\
-                 Go through scripts/release/build-deb.sh / build-rpm.sh, so a PR builds what a release ships."
-            );
-        }
-    }
-    // No virtual-hosted S3 URL (`<bucket>.s3.<region>.amazonaws.com`, or the
-    // legacy `<bucket>.s3-<region>`): S3's certificate is a one-label wildcard,
-    // so it fails TLS for a dotted bucket, and the README gives users the
-    // path-style URL. The verify step would go red AFTER publishing. Build
-    // the URL with lib.sh's path-style `s3_origin_url` instead.
-    let mut sources = vec![(
-        ".github/workflows/release-packages.yml".to_string(),
-        packages.clone(),
-    )];
-    for script in [
-        "lib.sh",
-        "publish-apt.sh",
-        "publish-yum.sh",
-        "test-package.sh",
+    let scripts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/release");
+    for name in [
         "build-deb.sh",
         "build-rpm.sh",
+        "test-package.sh",
+        "publish-apt.sh",
+        "publish-yum.sh",
         "selftest-packages.sh",
         "setup-production-repo.sh",
         "setup-signing-key.sh",
     ] {
-        let name = format!("scripts/release/{script}");
-        sources.push((name.clone(), repo_file(&name)));
-    }
-    for (name, src) in &sources {
-        for line in src.lines() {
-            let code = line.trim();
-            if code.starts_with('#') || !code.contains("amazonaws.com") {
-                continue;
-            }
-            assert!(
-                !code.contains(".s3.") && !code.contains(".s3-"),
-                "{name} builds a virtual-hosted S3 URL:\n    {code}\n\
-                 Use `s3_origin_url` (scripts/release/lib.sh): path-style, so a dotted bucket passes TLS."
-            );
-        }
-    }
-    // The production and signing guards are lib.sh functions the selftest
-    // covers; here, each call site must be there VERBATIM on a code line (not
-    // a comment, not weakened by a trailing `|| true`).
-    let code_lines = |src: &str| -> Vec<String> {
-        src.lines()
-            .map(|l| l.trim().to_string())
-            .filter(|l| !l.starts_with('#'))
-            .collect()
-    };
-    let wf_code = code_lines(&packages);
-    for call in [
-        "PACKAGES_PRODUCTION: ${{ vars.PACKAGES_PRODUCTION }}",
-        "publish_to=\"$(production_gate \"$EVENT\" \"$PACKAGES_PRODUCTION\")\" || { echo \"::error::release_type=public needs vars.PACKAGES_PRODUCTION=true\"; exit 1; }",
-        "check_production_tag \"$tag\" || { echo \"::error::refusing to publish '$tag' to production\"; exit 1; }",
-        "EXPECTED_FPR: ${{ vars.APT_SIGNING_FPR }}",
-        "check_signing_fpr \"$EXPECTED_FPR\" \"$fpr\" \"$PUBLISH_TO\" || { echo \"::error::signing key does not match the environment's APT_SIGNING_FPR (see above)\"; exit 1; }",
-        "base=\"$(s3_origin_url \"$BUCKET\" \"$REGION\" \"$REPO_PREFIX\")\"",
-        "gpg_status_signed_by \"$signing_fpr\" <<<\"$status\" ||",
-        "check_publish_target \"$PUBLISH_TO\" \"$BUCKET\" \"$REGION\" \"$REPO_PREFIX\" || { echo \"::error::environment '$PUBLISH_TO' may not publish to s3://$BUCKET (see above)\"; exit 1; }",
-        // <base>/gpg must hold our key before anything is published, and
-        // serve it afterwards.
-        "check_served_key served-gpg \"$signing_fpr\" || { echo \"::error::s3://$BUCKET/$key holds another key; refusing to replace the key users trust (nothing was published)\"; exit 1; }",
-        "elif s3_head_missing head.err; then",
-        "check_served_key served-gpg \"$signing_fpr\" || { echo \"::error::$base/gpg does not serve exactly $signing_fpr\"; exit 1; }",
-        // Production never takes --overwrite.
-        "OVERWRITE: ${{ inputs.overwrite == true && needs.plan.outputs.publish_to == 'staging' }}",
-        "args=(--bucket \"$BUCKET\" --region \"$REGION\" --in debs --prefix \"${REPO_PREFIX:+$REPO_PREFIX/}deb\" --origin \"$APT_ORIGIN\")",
-    ] {
         assert!(
-            wf_code.iter().any(|l| l == call),
-            "release-packages.yml no longer has this guard line verbatim:\n    {call}"
+            !scripts.join(name).exists(),
+            "retired package script {name}"
         );
     }
-    assert!(
-        code_lines(&repo_file("scripts/release/publish-apt.sh"))
-            .iter()
-            .any(|l| l == "if ! gpg_status_signed_by \"$fpr\" <<<\"$status\"; then"),
-        "publish-apt.sh no longer checks the existing InRelease's signer"
-    );
-    // Production is our own bucket. lib.sh names it, and the shared Redis
-    // buckets production refuses; nothing pins Redis's signing key any more
-    // (our key's fingerprint is the environment's APT_SIGNING_FPR).
-    let lib_code = code_lines(&repo_file("scripts/release/lib.sh"));
-    for line in [
-        "PRODUCTION_BUCKET=vdb-packages",
-        "PRODUCTION_REGION=us-east-2",
-        "STAGING_BUCKET=vdb-package-staging",
-        "SHARED_STAGING_BUCKET=redis-test-package-repository",
-        "SHARED_REDIS_BUCKETS=(packages.redis.io \"$SHARED_STAGING_BUCKET\")",
-    ] {
-        assert!(
-            lib_code.iter().any(|l| l == line),
-            "scripts/release/lib.sh no longer has `{line}`"
-        );
-    }
-    // Compared with whitespace and quotes removed and case folded, so
-    // `5431 8fa4 ...`, `--origin "packages.redis.io"` and `Origin: ...` count.
-    let mut docs = sources.clone();
-    docs.push(("AGENTS.md".to_string(), repo_file("AGENTS.md")));
-    for (name, src) in &docs {
-        let squashed: String = src
-            .chars()
-            .filter(|c| !c.is_whitespace() && *c != '"' && *c != '\'')
-            .collect::<String>()
-            .to_lowercase();
-        assert!(
-            !squashed.contains("54318fa4052d1e61"),
-            "{name} names Redis's packages.redis.io signing key; production is signed with our own key (APT_SIGNING_FPR)"
-        );
-        for origin in [
-            "origin=packages.redis.io",
-            "origin:packages.redis.io",
-            "--originpackages.redis.io",
-        ] {
-            assert!(
-                !squashed.contains(origin),
-                "{name} labels our repository with packages.redis.io's Origin; use lib.sh APT_ORIGIN"
-            );
-        }
-    }
-    // <base>/gpg is published before any package, unconditionally.
-    let gpg_step = packages
-        .find("- name: Publish the public key as <base>/gpg")
-        .expect("release-packages.yml has no `Publish the public key as <base>/gpg` step");
-    let apt_step = packages
-        .find("- name: Publish APT")
-        .expect("release-packages.yml has no `Publish APT` step");
-    assert!(
-        gpg_step < apt_step,
-        "release-packages.yml must publish <base>/gpg before the APT step"
-    );
-    let gpg_body = &packages[gpg_step..apt_step];
-    assert!(
-        !gpg_body.lines().any(|l| l.trim_start().starts_with("if:")),
-        "release-packages.yml's <base>/gpg step must not be conditional"
-    );
-    // The verify step builds no URL from the bucket name itself (a two-line
-    // `host=...; base="https://$BUCKET.$host"` would get past the scan above).
-    assert!(
-        !packages.contains("https://$BUCKET") && !packages.contains("https://${BUCKET"),
-        "release-packages.yml builds a URL from the bucket name; use s3_origin_url"
-    );
-    // The binaries the packages install are exactly cargo's bin targets (the
-    // [[bin]] entries plus the ones auto-discovered under src/bin/), and
-    // lib.sh's REQUIRED_BINS: a binary renamed in src/bin must fail here, not
-    // on release day in every `install` line of debian/rules and the spec.
+}
+
+#[test]
+fn release_archives_require_all_cargo_binaries() {
     let words = |line: &str| -> std::collections::BTreeSet<String> {
         line.split_whitespace().map(str::to_string).collect()
     };
@@ -1899,102 +1703,13 @@ fn package_workflow_shares_the_release_toolchain_and_runs_only_the_tested_script
             cargo_bins.insert(stem); // autobins
         }
     }
-    let rules = repo_file("debian/rules");
-    let make_var = |var: &str| {
-        rules
-            .lines()
-            .find_map(|l| l.strip_prefix(var)?.trim_start().strip_prefix(":="))
-            .unwrap_or_else(|| panic!("debian/rules has no `{var} :=` line"))
-            .to_string()
-    };
-    let deb_bins: std::collections::BTreeSet<String> = words(&make_var("BINS"))
-        .union(&words(&make_var("LIBEX")))
-        .cloned()
-        .collect();
-    let spec = repo_file("rpm/vector-db-benchmark.spec");
-    let rpm_bins: std::collections::BTreeSet<String> = spec
-        .lines()
-        .filter_map(|l| l.trim().strip_prefix("for b in ")?.split_once("; do"))
-        .flat_map(|(list, _)| words(list))
-        .collect();
-    // test-package.sh's own loops: what it checks is installed and runs.
-    let installed: std::collections::BTreeSet<String> =
-        repo_file("scripts/release/test-package.sh")
-            .lines()
-            .filter_map(|l| l.trim().strip_prefix("for b in ")?.split_once("; do"))
-            .flat_map(|(list, _)| words(list))
-            .collect();
     let lib = repo_file("scripts/release/lib.sh");
     let required: std::collections::BTreeSet<String> = words(
         lib.lines()
             .find_map(|l| l.strip_prefix("REQUIRED_BINS=(")?.strip_suffix(')'))
             .expect("lib.sh has no one-line REQUIRED_BINS=(...)"),
     );
-    for (what, set) in [
-        ("debian/rules BINS + LIBEX", &deb_bins),
-        ("the spec's %install loops", &rpm_bins),
-        ("lib.sh REQUIRED_BINS", &required),
-        ("test-package.sh's install checks", &installed),
-    ] {
-        assert_eq!(
-            set, &cargo_bins,
-            "{what} differs from cargo's bin targets (Cargo.toml [[bin]] + src/bin autobins)"
-        );
-    }
-    // Both package sources build the tag's lockfile with the static feature,
-    // so a package depends on glibc alone (what test-package.sh installs on).
-    for (file, build_line) in [
-        ("debian/rules", "cargo build"),
-        ("rpm/vector-db-benchmark.spec", "cargo build"),
-    ] {
-        let src = repo_file(file);
-        let build = src
-            .lines()
-            .find(|l| l.trim_start().starts_with(build_line))
-            .unwrap_or_else(|| panic!("{file} has no `{build_line}` line"));
-        for flag in [
-            "--release",
-            "--locked",
-            "--features release-static",
-            "--bins",
-        ] {
-            assert!(build.contains(flag), "{file}: `{build}` lacks {flag}");
-        }
-    }
-    let pr = packages
-        .split_once("  pull_request:")
-        .expect("release-packages.yml must run on pull_request")
-        .1
-        .split_once("\npermissions:")
-        .expect("the pull_request block must precede `permissions:`")
-        .0;
-    for input in [
-        "'Cargo.toml'",
-        "'Cargo.lock'",
-        "'build.rs'",
-        "'LICENSE'",
-        "'debian/**'",
-        "'rpm/**'",
-        "'scripts/release/build-deb.sh'",
-        "'scripts/release/build-rpm.sh'",
-        "'scripts/release/test-package.sh'",
-        "'scripts/release/publish-apt.sh'",
-        "'scripts/release/publish-yum.sh'",
-        "'scripts/release/selftest-packages.sh'",
-        "'scripts/release/lib.sh'",
-        "'.github/workflows/release-packages.yml'",
-        // What the packages ship besides the compiled code.
-        "'src/bin/**'",
-        "'README.md'",
-        "'datasets/datasets.json'",
-        "'datasets/random-100/**'",
-        "'experiments/configurations/**'",
-    ] {
-        assert!(
-            pr.contains(input),
-            "release-packages.yml's pull_request paths no longer include {input}"
-        );
-    }
+    assert_eq!(required, cargo_bins, "archive and Cargo binaries differ");
 }
 
 /// INV-A4 (#366): the release-archive workflow builds through the Makefile and
@@ -2082,14 +1797,7 @@ fn release_workflow_is_the_make_targets_and_its_pr_filter_covers_the_inputs() {
     for input in [
         "- 'build.rs'",
         "- '.github/workflows/release-binaries.yml'",
-        // INV-A5's inputs: its production gates, signing pin and binary-set
-        // check live in these, so a PR touching only them must still run it.
-        "- '.github/workflows/release-packages.yml'",
-        "- 'debian/**'",
-        "- 'rpm/**'",
         "- '.github/workflows/docker-build-pr.yml'",
-        "- '.github/workflows/docker-publish-master.yml'",
-        "- '.github/workflows/docker-publish-release.yml'",
         "- 'scripts/release/**'",
     ] {
         assert_eq!(
@@ -2110,67 +1818,6 @@ fn release_workflow_is_the_make_targets_and_its_pr_filter_covers_the_inputs() {
             && docker_pr.contains("--version"),
         "docker-build-pr.yml must build with VDB_BUILD_GIT_SHA and check --version names it"
     );
-
-    // The published images name their commit too (the Docker build context
-    // has no `.git`, so without the build-arg they would report "unknown").
-    let master_wf = repo_file(".github/workflows/docker-publish-master.yml");
-    assert!(
-        master_wf.contains("VDB_BUILD_GIT_SHA=${{ github.sha }}"),
-        "docker-publish-master.yml must build with VDB_BUILD_GIT_SHA=${{{{ github.sha }}}}"
-    );
-    // The release workflow can be dispatched from master for an existing tag,
-    // where github.sha is master's head: it names the TAG's commit instead,
-    // resolved (and checked against the checkout) by its `release` step.
-    let release_wf = repo_file(".github/workflows/docker-publish-release.yml");
-    let revision_label = "org.opencontainers.image.revision=${{ steps.release.outputs.sha }}";
-    assert!(
-        release_wf.contains("VDB_BUILD_GIT_SHA=${{ steps.release.outputs.sha }}")
-            && release_wf.contains("tag=\"$RELEASE_TAG\"\n              sha=\"$GITHUB_SHA\"")
-            && release_wf.contains("commits/refs/tags/$tag")
-            && release_wf.contains("format('refs/tags/{0}', steps.release.outputs.tag)")
-            && release_wf.contains("EXPECTED_SHA: ${{ steps.release.outputs.sha }}")
-            && release_wf.contains(r#"[[ "$head" != "$EXPECTED_SHA" ]]"#)
-            && release_wf.contains(revision_label),
-        "docker-publish-release.yml must build the tag's commit (checkout ref checked against \
-         HEAD) and name it in VDB_BUILD_GIT_SHA and the revision label: github.sha on a \
-         release, commits/refs/tags/<tag> on a dispatch"
-    );
-
-    // `:latest` is the newest release, nothing else. metadata-action's
-    // latest=auto would tag every final X.Y.Z (a backport, or a dispatch of an
-    // older tag, would move it backwards), and master must never push it.
-    assert!(
-        release_wf.contains("latest=false")
-            && release_wf.contains(r#"releases/latest" --jq .tag_name"#)
-            && release_wf.contains(r#"if [[ "$tag" == "$newest" ]]; then"#)
-            && release_wf.matches("type=raw,value=latest").count() == 1,
-        "docker-publish-release.yml must add :latest only for the repository's latest release"
-    );
-    assert!(
-        master_wf.contains("latest=false")
-            && master_wf.contains("type=raw,value=master")
-            && master_wf.contains("type=sha,format=short")
-            && !master_wf.contains("value=latest"),
-        "docker-publish-master.yml must push :master and :sha-<short>, never :latest"
-    );
-
-    // Both publish workflows hold the Docker Hub password: every action they
-    // use is pinned by a full commit SHA, never by a movable tag.
-    for (wf_name, wf) in [
-        ("docker-publish-master.yml", &master_wf),
-        ("docker-publish-release.yml", &release_wf),
-    ] {
-        let uses = |l: &&str| l.trim_start().trim_start_matches("- ").starts_with("uses:");
-        for line in wf.lines().filter(uses) {
-            let reference = line.split('@').nth(1).unwrap_or("");
-            let sha = reference.split_whitespace().next().unwrap_or("");
-            assert!(
-                sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit()),
-                "{wf_name}: action not pinned by commit SHA: {}",
-                line.trim()
-            );
-        }
-    }
 
     // The dirty-tree scope is one list in two languages: what build.rs reports
     // as "dirty tree" and what package.sh refuses to package must agree.
