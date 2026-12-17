@@ -3,12 +3,8 @@
 #
 #   scripts/release/test-package.sh <package> --expect-sha <40-hex> [--expect-version <crate version>] [--repo-id <el8|el9|el10|amzn2023>]
 #
-# Needs only the distro's package tools: the release workflow runs it inside a
-# BARE container of every codename / distro the package is published for, on
-# both architectures (it refuses a host with a Rust toolchain, since the point
-# is that the package works without one). It adds and removes the package and
-# a local repository definition, so run it on a throwaway container, not a
-# workstation. Checks, in order:
+# Use a throwaway container on the target distribution without a Rust
+# toolchain. This test installs and removes a package and a local repository.
 #  * the package installs from the file with its own dependencies resolved by
 #    the package manager (nothing pre-installed by hand, so a missing
 #    Depends/Requires shows);
@@ -17,9 +13,8 @@
 #  * the installed data files work: `--describe datasets` reads the packaged
 #    datasets.json from a copy of /usr/share/vector-db-benchmark, bench_jsonl
 #    reads the packaged random-100 corpus, bench_hdf5 reaches the linked HDF5;
-#  * the package also installs from a LOCAL repository laid out as the
-#    production repository (lib.sh PRODUCTION_BUCKET) serves it — deb: dists/<codename>/main/binary-<arch>/
-#    Packages + Release (apt-ftparchive); rpm: createrepo_c under the README's
+#  * the package also installs from a local repository built with
+#    apt-ftparchive for Debian or createrepo_c for RPM under the
 #    rpm/el$releasever/$basearch or rpm/amzn2023/$basearch baseurl. Where it
 #    came from is checked, not assumed: apt, before installing, must show the
 #    package not installed and the local repository as its ONLY source; dnf,
@@ -148,7 +143,7 @@ fi
   fail "installed version '$crate_version' != expected '$expect_version'"
 run_checks "$crate_version"
 
-echo "--- reinstall from a local repository laid out like the production repository"
+echo "--- reinstall from a local repository"
 pm_remove
 hash -r
 for f in /usr/bin/vector-db-benchmark /usr/bin/prepare-msmarco /usr/bin/generate-dataset /usr/share/vector-db-benchmark/datasets/datasets.json; do
@@ -160,11 +155,7 @@ if [[ "$kind" == deb ]]; then
   codename="${VERSION_CODENAME:?no VERSION_CODENAME in /etc/os-release}"
   [[ "$installed_version" == *"~$codename" ]] || fail "package version '$installed_version' is not for this host's codename '$codename'"
   arch="$(dpkg --print-architecture)"
-  # The deb-s3 layout: pool/ plus dists/<codename>/main/binary-<arch>/Packages
-  # and a dists/<codename>/Release, served with the codename as the suite and
-  # the Origin publish-apt.sh writes (lib.sh APT_ORIGIN; this script runs
-  # alone in a bare container, so the value is repeated here, and
-  # selftest-packages.sh checks the two agree).
+  # Build a local APT index for this codename and architecture.
   mkdir -p "$repo_root/pool/$codename" "$repo_root/dists/$codename/main/binary-$arch"
   cp "$pkg" "$repo_root/pool/$codename/"
   ( cd "$repo_root" &&

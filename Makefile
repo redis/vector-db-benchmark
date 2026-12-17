@@ -23,7 +23,7 @@ export HDF5_DIR ?= /usr/lib/$(ARCH)/hdf5/serial
 DATASETS_DIR := datasets
 
 # Docker
-IMAGE_TAG ?= latest
+IMAGE_TAG ?= local
 
 # Default target
 .PHONY: all
@@ -133,14 +133,6 @@ release-checksums:
 	bash scripts/release/checksums.sh write "$(RELEASE_OUT)"
 	bash scripts/release/checksums.sh check "$(RELEASE_OUT)"
 
-# Self-test of the package publish scripts (publish-apt.sh / publish-yum.sh)
-# against fake aws / deb-s3 with tiny fixtures: codename grouping, dist tag ->
-# directory, refuse / skip / overwrite, signing mandatory, RPMs before repodata.
-# Needs rpm, rpmbuild, createrepo_c, dpkg-deb, gpg. No network.
-.PHONY: release-selftest-packages
-release-selftest-packages:
-	bash scripts/release/selftest-packages.sh
-
 # Local .deb / .rpm builds only. CI distributes GitHub Release archives.
 # Run ON the target distribution; DIST is the Debian/Ubuntu codename. Add
 # INSTALL_DEPS=1 to apt-get/dnf the build dependencies and rustup first.
@@ -155,7 +147,7 @@ release-rpm:
 	bash scripts/release/build-rpm.sh --out "$(RELEASE_OUT)" $(if $(INSTALL_DEPS),--install-deps) $(if $(TAG),--release --tag "$(TAG)")
 
 # Install a built package on this (bare) host and run it, from the file and
-# from a local repository laid out like the production repository.
+# from a temporary local repository.
 .PHONY: release-test-package
 release-test-package:
 	@test -n "$(PKG)" || { echo "usage: make release-test-package PKG=<file.deb|file.rpm> [SHA=<40-hex>]"; exit 2; }
@@ -547,7 +539,6 @@ help:
 	@echo "  make release-archive   - Package a prebuilt release archive TAG=<tag> [RELEASE_TARGET=]"
 	@echo "  make release-checksums - Write + check SHA256SUMS over RELEASE_OUT (default: dist)"
 	@echo "  make release-selftest  - Self-test the release scripts (publish logic vs a fake gh)"
-	@echo "  make release-selftest-packages - Self-test publish-apt.sh / publish-yum.sh against fakes"
 	@echo "  make release-deb       - Build the .deb for this host's codename DIST=<codename> [INSTALL_DEPS=1]"
 	@echo "  make release-rpm       - Build the RPM on this el8/el9/el10/AL2023 host [INSTALL_DEPS=1]"
 	@echo "  make release-test-package - Install + run a built package on this host PKG=<file>"
@@ -573,7 +564,7 @@ help:
 	@echo "  make integration-test-vertex          - Vertex AI (cloud-only, needs GCP creds)"
 	@echo ""
 	@echo "  Docker:"
-	@echo "  make docker-build                - Build Docker image (IMAGE_TAG=latest)"
+	@echo "  make docker-build                - Build Docker image (IMAGE_TAG=local)"
 	@echo "  make docker-integration          - Run benchmark in Docker (h-and-m dataset)"
 	@echo "  make docker-integration-fast     - Run fast benchmark in Docker (random-100 dataset)"
 	@echo ""

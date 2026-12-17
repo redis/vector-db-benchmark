@@ -1651,93 +1651,23 @@ fn retired_publishers_stay_removed() {
     ] {
         assert!(!workflows.join(name).exists(), "retired publisher {name}");
     }
-}
-
-#[test]
-fn local_package_scripts_keep_signing_guards_and_build_the_expected_binaries() {
-    let mut sources = Vec::new();
-    for script in [
-        "lib.sh",
+    let scripts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/release");
+    for name in [
         "publish-apt.sh",
         "publish-yum.sh",
-        "test-package.sh",
-        "build-deb.sh",
-        "build-rpm.sh",
         "selftest-packages.sh",
         "setup-production-repo.sh",
         "setup-signing-key.sh",
     ] {
-        let name = format!("scripts/release/{script}");
-        sources.push((name.clone(), repo_file(&name)));
-    }
-    for (name, src) in &sources {
-        for line in src.lines() {
-            let code = line.trim();
-            if code.starts_with('#') || !code.contains("amazonaws.com") {
-                continue;
-            }
-            assert!(
-                !code.contains(".s3.") && !code.contains(".s3-"),
-                "{name} builds a virtual-hosted S3 URL:\n    {code}\n\
-                 Use `s3_origin_url` (scripts/release/lib.sh): path-style, so a dotted bucket passes TLS."
-            );
-        }
-    }
-    // The local package self-tests cover the signing helpers. Check that the
-    // APT script calls its guard without weakening the failure check.
-    let code_lines = |src: &str| -> Vec<String> {
-        src.lines()
-            .map(|l| l.trim().to_string())
-            .filter(|l| !l.starts_with('#'))
-            .collect()
-    };
-    assert!(
-        code_lines(&repo_file("scripts/release/publish-apt.sh"))
-            .iter()
-            .any(|l| l == "if ! gpg_status_signed_by \"$fpr\" <<<\"$status\"; then"),
-        "publish-apt.sh no longer checks the existing InRelease's signer"
-    );
-    // Production is our own bucket. lib.sh names it, and the shared Redis
-    // buckets production refuses; nothing pins Redis's signing key any more
-    // (our key's fingerprint is the environment's APT_SIGNING_FPR).
-    let lib_code = code_lines(&repo_file("scripts/release/lib.sh"));
-    for line in [
-        "PRODUCTION_BUCKET=vdb-packages",
-        "PRODUCTION_REGION=us-east-2",
-        "STAGING_BUCKET=vdb-package-staging",
-        "SHARED_STAGING_BUCKET=redis-test-package-repository",
-        "SHARED_REDIS_BUCKETS=(packages.redis.io \"$SHARED_STAGING_BUCKET\")",
-    ] {
         assert!(
-            lib_code.iter().any(|l| l == line),
-            "scripts/release/lib.sh no longer has `{line}`"
+            !scripts.join(name).exists(),
+            "retired package script {name}"
         );
     }
-    // Compared with whitespace and quotes removed and case folded, so
-    // `5431 8fa4 ...`, `--origin "packages.redis.io"` and `Origin: ...` count.
-    let mut docs = sources.clone();
-    docs.push(("AGENTS.md".to_string(), repo_file("AGENTS.md")));
-    for (name, src) in &docs {
-        let squashed: String = src
-            .chars()
-            .filter(|c| !c.is_whitespace() && *c != '"' && *c != '\'')
-            .collect::<String>()
-            .to_lowercase();
-        assert!(
-            !squashed.contains("54318fa4052d1e61"),
-            "{name} names Redis's packages.redis.io signing key; production is signed with our own key (APT_SIGNING_FPR)"
-        );
-        for origin in [
-            "origin=packages.redis.io",
-            "origin:packages.redis.io",
-            "--originpackages.redis.io",
-        ] {
-            assert!(
-                !squashed.contains(origin),
-                "{name} labels our repository with packages.redis.io's Origin; use lib.sh APT_ORIGIN"
-            );
-        }
-    }
+}
+
+#[test]
+fn local_packages_build_the_expected_binaries() {
     // The binaries the packages install are exactly cargo's bin targets (the
     // [[bin]] entries plus the ones auto-discovered under src/bin/), and
     // lib.sh's REQUIRED_BINS: a binary renamed in src/bin must fail here, not

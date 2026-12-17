@@ -21,24 +21,18 @@ A Rust-based benchmarking tool for vector databases. Measures upload throughput,
 ## Quick Start
 
 ```bash
+# Build from the repository root
+make docker-build
+
 # Show help
-docker run --rm redis/vector-db-benchmark --help
+docker run --rm vector-db-benchmark:local --help
 
 # List available datasets
-docker run --rm redis/vector-db-benchmark --describe datasets
+docker run --rm vector-db-benchmark:local --describe datasets
 
 # List available engine configurations
-docker run --rm redis/vector-db-benchmark --describe engines
+docker run --rm vector-db-benchmark:local --describe engines
 ```
-
-## Tags
-
-| Tag | Image |
-|-----|-------|
-| `latest` | The newest release |
-| `X.Y.Z` (e.g. `0.2.0`) | That release |
-| `master` | The current `master` branch (unreleased) |
-| `sha-<7 chars>` | A specific `master` commit |
 
 ## Running a Benchmark
 
@@ -50,7 +44,7 @@ docker run -d --name redis -p 6379:6379 redis:8.8.0
 docker run --rm --network host \
   -v $(pwd)/datasets:/code/datasets \
   -v $(pwd)/results:/code/results \
-  redis/vector-db-benchmark \
+  vector-db-benchmark:local \
   --host localhost --engines 'redis*' --datasets 'glove-25-angular'
 ```
 
@@ -82,7 +76,7 @@ Interleave vector updates with searches to measure write impact on search perfor
 docker run --rm --network host \
   -v $(pwd)/datasets:/code/datasets \
   -v $(pwd)/results:/code/results \
-  redis/vector-db-benchmark \
+  vector-db-benchmark:local \
   --host localhost --engines redis-docker-test --datasets random-100 \
   --update-search-ratio 1:10
 ```
@@ -111,7 +105,8 @@ services:
       retries: 10
 
   benchmark:
-    image: redis/vector-db-benchmark:latest
+    image: vector-db-benchmark:local
+    pull_policy: never
     depends_on:
       redis:
         condition: service_healthy
@@ -129,4 +124,4 @@ services:
 
 ## Source Code
 
-[github.com/RedisLabs/vector-db-benchmark](https://github.com/RedisLabs/vector-db-benchmark)
+[github.com/redis/vector-db-benchmark](https://github.com/redis/vector-db-benchmark)

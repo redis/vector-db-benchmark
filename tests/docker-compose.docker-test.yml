@@ -12,7 +12,7 @@ services:
           memory: 4Gb
 
   benchmark:
-    image: vector-db-benchmark:${IMAGE_TAG:-latest}
+    image: vector-db-benchmark:${IMAGE_TAG:-local}
     depends_on:
       redis:
         condition: service_healthy

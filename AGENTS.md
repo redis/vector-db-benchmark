@@ -119,11 +119,8 @@ debian/, rpm/                 # Native package sources (.deb per codename, .rpm 
                               #   el8/el9/el10/amzn2023); built with --features
                               #   release-static, depend on glibc only
 scripts/release/              # package.sh/verify.sh/checksums.sh/publish.sh/selftest.sh
-                              #   (#366 archives), build-deb.sh/build-rpm.sh/test-package.sh
-                              #   (packages), publish-apt.sh/publish-yum.sh (deb-s3 /
-                              #   createrepo_c into the S3 package repository),
-                              #   setup-production-repo.sh / setup-signing-key.sh (its
-                              #   one-time AWS + GitHub setup, and the signing key)
+                              #   for GitHub Releases, plus build-deb.sh, build-rpm.sh
+                              #   and test-package.sh for local package checks
 ```
 
 ## Cutting a release (prebuilt binaries, #366)
