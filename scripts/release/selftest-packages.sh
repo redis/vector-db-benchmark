@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Self-test of the package publish scripts: `make release-selftest-packages`.
 #
-# publish-apt.sh and publish-yum.sh only run for real during a publish, into
-# repositories shared with every other Redis product, so every decision they
-# make is exercised here first, on every PR, against FAKES:
+# The retired distribution scripts are tested locally against fakes:
 #   aws     `s3 sync` / `s3 cp` against a directory standing in for the bucket
 #   deb-s3  records its arguments, keeps a per-codename manifest, honours
 #           --fail-if-exists, REFUSES a bare `--sign` (a string option in
@@ -405,29 +403,11 @@ expect "head-object 404 -> missing (a first publish)" 0 s3_head_missing "$t/head
 expect "head-object 403 -> NOT missing (stop, never assume new)" 1 s3_head_missing "$t/head403"
 expect "no error text -> NOT missing" 1 s3_head_missing "$t/head-empty"
 
-echo "README Getting Started"
-# The install steps users copy must name the repository the workflow publishes
-# to, and every codename it builds by default (and no other).
+echo "README distribution channels"
 readme="$(cat "$here/../../README.md")"
-prod_base="$(s3_origin_url "$PRODUCTION_BUCKET" "$PRODUCTION_REGION")"
-for want in "curl -fsSL $prod_base/gpg | sudo gpg --dearmor" \
-            "] $prod_base/deb \$(lsb_release -cs) main\"" \
-            "baseurl=$prod_base/rpm/el\$releasever/\$basearch" \
-            "baseurl=$prod_base/rpm/amzn2023/\$basearch" \
-            "sudo curl -fsSL $prod_base/gpg -o /etc/pki/rpm-gpg/"; do
-  check "README has: $want" grep -qF -- "$want" <<<"$readme"
-done
+check "README points to GitHub Releases" grep -qF 'https://github.com/redis/vector-db-benchmark/releases' <<<"$readme"
 lacks() { ! grep -qE "$1" <<<"$2"; }
-check "README sends nobody to packages.redis.io for our packages" lacks 'packages\.redis\.io/(gpg|deb|rpm)' "$readme"
-default_debs="$(sed -n "s/^  DEFAULT_DEB_DISTS: '\(.*\)'$/\1/p" "$here/../../.github/workflows/release-packages.yml" | tr -d '[]" ' | tr ',' ' ')"
-check "DEFAULT_DEB_DISTS read from the workflow" test -n "$default_debs"
-apt_section="$(sed -n '/^### Installing on Debian and Ubuntu/,/^### /p' <<<"$readme")"
-for c in $default_debs; do
-  check "README lists codename $c" grep -qF "($c)" <<<"$apt_section"
-done
-check "README lists no codename the workflow does not build" test \
-  "$(grep -oE '\([a-z]+\)' <<<"$apt_section" | tr -d '()' | sort -u | paste -sd' ' -)" \
-  = "$(tr ' ' '\n' <<<"$default_debs" | sort -u | paste -sd' ' -)"
+check "README has no retired install sources" lacks 'packages\.redis\.io/(gpg|deb|rpm)|/vdb-packages/|redis/vector-db-benchmark:' "$readme"
 
 echo "lib.sh check_production_tag"
 # Packages carry the crate version without a pre-release suffix: an rc tag

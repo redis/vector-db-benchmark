@@ -141,11 +141,10 @@ release-checksums:
 release-selftest-packages:
 	bash scripts/release/selftest-packages.sh
 
-# Native .deb / .rpm packages (.github/workflows/release-packages.yml builds
-# these inside a container of every codename / distro they are published for).
+# Local .deb / .rpm builds only. CI distributes GitHub Release archives.
 # Run ON the target distribution; DIST is the Debian/Ubuntu codename. Add
-# INSTALL_DEPS=1 to apt-get/dnf the build dependencies and rustup first (what
-# the CI containers do). Output: RELEASE_OUT/*.deb or *.rpm.
+# INSTALL_DEPS=1 to apt-get/dnf the build dependencies and rustup first.
+# Output: RELEASE_OUT/*.deb or *.rpm.
 .PHONY: release-deb
 release-deb:
 	@test -n "$(DIST)" || { echo "usage: make release-deb DIST=<codename> [INSTALL_DEPS=1] [TAG=<tag>]"; exit 2; }
