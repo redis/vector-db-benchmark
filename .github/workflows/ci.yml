@@ -17,10 +17,7 @@ on:
       - '.github/workflows/release-binaries.yml'
       - '.github/workflows/docker-build-pr.yml'
       - 'scripts/release/**'
-      # INV-A5 (harness_invariants) also scans AGENTS.md.
       - 'AGENTS.md'
-      - 'debian/**'
-      - 'rpm/**'
   pull_request:
     paths:
       - 'Makefile'
@@ -36,10 +33,7 @@ on:
       - '.github/workflows/release-binaries.yml'
       - '.github/workflows/docker-build-pr.yml'
       - 'scripts/release/**'
-      # INV-A5 (harness_invariants) also scans AGENTS.md.
       - 'AGENTS.md'
-      - 'debian/**'
-      - 'rpm/**'
 
 jobs:
   check:

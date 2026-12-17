@@ -5,10 +5,8 @@
 # cargo, python or binutils: defining the functions that need them is fine,
 # calling them there is not (only package.sh does, on the build host).
 
-# The binaries #366 names, plus bench_hdf5 (auto-discovered from src/bin, and
-# installed by the .deb/.rpm). Every archive must carry them; package.sh
-# packages every [[bin]] cargo knows about, so this is the floor, not the list.
-# INV-A5 keeps it equal to cargo's bin targets and to the packages' lists.
+# Every release archive must include all Cargo binaries, including those
+# auto-discovered in src/bin. INV-A5 checks this list against Cargo targets.
 REQUIRED_BINS=(vector-db-benchmark prepare-msmarco generate-dataset bench_npy bench_jsonl bench_hdf5)
 
 # The binaries that parse flags with clap, and so answer --help / --version.
@@ -183,58 +181,4 @@ sha256_file() {
   else
     shasum -a 256 "$1" | cut -d' ' -f1
   fi
-}
-
-# ---- Shared by the package scripts (build-deb.sh, build-rpm.sh).
-
-# `ensure_release_toolchain <install:0|1>`: put cargo on PATH, pinned to
-# RELEASE_RUST_TOOLCHAIN when set (the pin release-binaries.yml builds the
-# archives with), else rustup's stable. With install=1, bootstrap rustup and
-# the toolchain first (CI containers; the distros' own cargo/rustc are too old).
-ensure_release_toolchain() {
-  local install="${1:-0}" toolchain="${RELEASE_RUST_TOOLCHAIN:-stable}" have
-  export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
-  if [[ "$install" == 1 ]]; then
-    if ! command -v rustup >/dev/null; then
-      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "$toolchain"
-      export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
-    fi
-    rustup toolchain install "$toolchain" --profile minimal
-    rustup default "$toolchain"
-  fi
-  command -v cargo >/dev/null || { echo "cargo not on PATH (pass --install-deps, or install rustup)" >&2; return 1; }
-  if [[ -n "${RELEASE_RUST_TOOLCHAIN:-}" ]]; then
-    # Select it, not just check it: rustup honours RUSTUP_TOOLCHAIN everywhere
-    # downstream (dpkg-buildpackage, rpmbuild's %build), over the host's
-    # default and over any rust-toolchain file.
-    export RUSTUP_TOOLCHAIN="$toolchain"
-    if [[ "$toolchain" =~ ^[0-9] ]]; then
-      # Not `rustc -vV | grep -q` (SIGPIPE under pipefail, see above).
-      have="$(rustc -vV | sed -n 's/^release: //p')"
-      [[ "$have" == "$toolchain" ]] ||
-        { echo "rustc is $have, not the pinned RELEASE_RUST_TOOLCHAIN=$toolchain" >&2; return 1; }
-    fi
-  fi
-  # hdf5-sys builds its bundled HDF5 only when HDF5_DIR is UNSET (the Makefile
-  # exports it for normal builds); with it set, release-static silently links
-  # the system libhdf5 and the package grows a libhdf5 dependency.
-  unset HDF5_DIR HDF5_VERSION
-}
-
-# `require_clean_head`: print HEAD's sha; fail on uncommitted changes to
-# tracked files (a package reports the commit it was built from, and a dirty
-# tree would make that a lie) or when VDB_BUILD_GIT_SHA names another commit.
-require_clean_head() {
-  local sha
-  if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
-    echo "refusing to package a tree with uncommitted changes:" >&2
-    git status --porcelain --untracked-files=no >&2
-    return 1
-  fi
-  sha="$(git rev-parse HEAD)"
-  if [[ -n "${VDB_BUILD_GIT_SHA:-}" && "$VDB_BUILD_GIT_SHA" != "$sha" ]]; then
-    echo "VDB_BUILD_GIT_SHA=$VDB_BUILD_GIT_SHA is not HEAD ($sha)" >&2
-    return 1
-  fi
-  echo "$sha"
 }

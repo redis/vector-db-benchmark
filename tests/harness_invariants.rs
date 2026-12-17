@@ -1653,6 +1653,9 @@ fn retired_publishers_stay_removed() {
     }
     let scripts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/release");
     for name in [
+        "build-deb.sh",
+        "build-rpm.sh",
+        "test-package.sh",
         "publish-apt.sh",
         "publish-yum.sh",
         "selftest-packages.sh",
@@ -1667,11 +1670,7 @@ fn retired_publishers_stay_removed() {
 }
 
 #[test]
-fn local_packages_build_the_expected_binaries() {
-    // The binaries the packages install are exactly cargo's bin targets (the
-    // [[bin]] entries plus the ones auto-discovered under src/bin/), and
-    // lib.sh's REQUIRED_BINS: a binary renamed in src/bin must fail here, not
-    // on release day in every `install` line of debian/rules and the spec.
+fn release_archives_require_all_cargo_binaries() {
     let words = |line: &str| -> std::collections::BTreeSet<String> {
         line.split_whitespace().map(str::to_string).collect()
     };
@@ -1704,68 +1703,13 @@ fn local_packages_build_the_expected_binaries() {
             cargo_bins.insert(stem); // autobins
         }
     }
-    let rules = repo_file("debian/rules");
-    let make_var = |var: &str| {
-        rules
-            .lines()
-            .find_map(|l| l.strip_prefix(var)?.trim_start().strip_prefix(":="))
-            .unwrap_or_else(|| panic!("debian/rules has no `{var} :=` line"))
-            .to_string()
-    };
-    let deb_bins: std::collections::BTreeSet<String> = words(&make_var("BINS"))
-        .union(&words(&make_var("LIBEX")))
-        .cloned()
-        .collect();
-    let spec = repo_file("rpm/vector-db-benchmark.spec");
-    let rpm_bins: std::collections::BTreeSet<String> = spec
-        .lines()
-        .filter_map(|l| l.trim().strip_prefix("for b in ")?.split_once("; do"))
-        .flat_map(|(list, _)| words(list))
-        .collect();
-    // test-package.sh's own loops: what it checks is installed and runs.
-    let installed: std::collections::BTreeSet<String> =
-        repo_file("scripts/release/test-package.sh")
-            .lines()
-            .filter_map(|l| l.trim().strip_prefix("for b in ")?.split_once("; do"))
-            .flat_map(|(list, _)| words(list))
-            .collect();
     let lib = repo_file("scripts/release/lib.sh");
     let required: std::collections::BTreeSet<String> = words(
         lib.lines()
             .find_map(|l| l.strip_prefix("REQUIRED_BINS=(")?.strip_suffix(')'))
             .expect("lib.sh has no one-line REQUIRED_BINS=(...)"),
     );
-    for (what, set) in [
-        ("debian/rules BINS + LIBEX", &deb_bins),
-        ("the spec's %install loops", &rpm_bins),
-        ("lib.sh REQUIRED_BINS", &required),
-        ("test-package.sh's install checks", &installed),
-    ] {
-        assert_eq!(
-            set, &cargo_bins,
-            "{what} differs from cargo's bin targets (Cargo.toml [[bin]] + src/bin autobins)"
-        );
-    }
-    // Both package sources build the tag's lockfile with the static feature,
-    // so a package depends on glibc alone (what test-package.sh installs on).
-    for (file, build_line) in [
-        ("debian/rules", "cargo build"),
-        ("rpm/vector-db-benchmark.spec", "cargo build"),
-    ] {
-        let src = repo_file(file);
-        let build = src
-            .lines()
-            .find(|l| l.trim_start().starts_with(build_line))
-            .unwrap_or_else(|| panic!("{file} has no `{build_line}` line"));
-        for flag in [
-            "--release",
-            "--locked",
-            "--features release-static",
-            "--bins",
-        ] {
-            assert!(build.contains(flag), "{file}: `{build}` lacks {flag}");
-        }
-    }
+    assert_eq!(required, cargo_bins, "archive and Cargo binaries differ");
 }
 
 /// INV-A4 (#366): the release-archive workflow builds through the Makefile and
@@ -1853,8 +1797,6 @@ fn release_workflow_is_the_make_targets_and_its_pr_filter_covers_the_inputs() {
     for input in [
         "- 'build.rs'",
         "- '.github/workflows/release-binaries.yml'",
-        "- 'debian/**'",
-        "- 'rpm/**'",
         "- '.github/workflows/docker-build-pr.yml'",
         "- 'scripts/release/**'",
     ] {

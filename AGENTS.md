@@ -115,12 +115,7 @@ tests/                # integration_<engine>.rs, plus harness_invariants +
                       #   overhead_invariants (both run in CI, no Docker)
 datasets/datasets.json        # Dataset registry
 experiments/configurations/   # Engine configs (HNSW params, search params)
-debian/, rpm/                 # Native package sources (.deb per codename, .rpm per
-                              #   el8/el9/el10/amzn2023); built with --features
-                              #   release-static, depend on glibc only
-scripts/release/              # package.sh/verify.sh/checksums.sh/publish.sh/selftest.sh
-                              #   for GitHub Releases, plus build-deb.sh, build-rpm.sh
-                              #   and test-package.sh for local package checks
+scripts/release/              # Build, verify and upload archives and checksums to GitHub Releases
 ```
 
 ## Cutting a release (prebuilt binaries, #366)
