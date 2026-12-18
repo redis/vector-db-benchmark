@@ -36,9 +36,10 @@ on:
       - 'AGENTS.md'
 
 jobs:
+  # hdf5-sys 0.8.1 rejects HDF5 1.14.6 on Ubuntu 26.04. Keep system HDF5 builds on 24.04.
   check:
     name: Check (fmt + clippy)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
 
@@ -93,7 +94,7 @@ jobs:
 
   integration-redis:
     name: Integration tests (Redis)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
 
@@ -114,7 +115,7 @@ jobs:
 
   integration-vectorsets:
     name: Integration tests (VectorSets)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
 
@@ -136,7 +137,7 @@ jobs:
 
   integration-pgvector:
     name: Integration tests (PgVector)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
 
@@ -157,7 +158,7 @@ jobs:
 
   integration-qdrant:
     name: Integration tests (Qdrant)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
 
@@ -178,7 +179,7 @@ jobs:
 
   integration-elasticsearch:
     name: Integration tests (Elasticsearch)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
 
@@ -199,7 +200,7 @@ jobs:
 
   integration-milvus:
     name: Integration tests (Milvus)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
 
@@ -220,7 +221,7 @@ jobs:
 
   integration-weaviate:
     name: Integration tests (Weaviate)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
 
@@ -241,7 +242,7 @@ jobs:
 
   integration-opensearch:
     name: Integration tests (OpenSearch)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
 
@@ -262,7 +263,7 @@ jobs:
 
   integration-mongodb:
     name: Integration tests (MongoDB)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
 
@@ -283,7 +284,7 @@ jobs:
 
   integration-valkey:
     name: Integration tests (Valkey)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
 
@@ -304,7 +305,7 @@ jobs:
 
   integration-dragonfly:
     name: Integration tests (Dragonfly)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
 
@@ -325,7 +326,7 @@ jobs:
 
   integration-kividb:
     name: Integration tests (KiviDB)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
 
@@ -346,7 +347,7 @@ jobs:
 
   integration-chroma:
     name: Integration tests (Chroma)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
 
