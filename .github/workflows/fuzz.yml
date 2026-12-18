@@ -15,9 +15,10 @@ permissions:
   contents: read
 
 jobs:
+  # hdf5-sys 0.8.1 rejects HDF5 1.14.6 on Ubuntu 26.04. Keep system HDF5 builds on 24.04.
   fuzz:
     name: fuzz ${{ matrix.target }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       # Don't cancel the other targets when one finds a crash.
       fail-fast: false
